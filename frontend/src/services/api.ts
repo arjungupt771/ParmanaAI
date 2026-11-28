@@ -1,12 +1,16 @@
-
 import axios from 'axios'
 
 import type {
+  AlertsResponse,
   AskRequest,
+  BenchmarksResponse,
+  HealthDetailResponse,
+  HistoryResponse,
+  MetricsSummary,
   QueryResponse,
 } from '../types/verification'
 
-const API_BASE_URL =
+export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
 export const apiClient = axios.create({
@@ -21,11 +25,7 @@ export const apiClient = axios.create({
 export async function askQuestion(
   payload: AskRequest,
 ): Promise<QueryResponse> {
-  const response = await apiClient.post<QueryResponse>(
-    '/ask',
-    payload,
-  )
-
+  const response = await apiClient.post<QueryResponse>('/ask', payload)
   return response.data
 }
 
@@ -34,32 +34,54 @@ export async function checkApiHealth(): Promise<boolean> {
     const response = await apiClient.get('/api/v1/health', {
       timeout: 10_000,
     })
-
     return response.status === 200
   } catch {
     return false
   }
 }
 
-export async function fetchMetrics(): Promise<Record<string, unknown>> {
-  const response = await apiClient.get('/api/v1/metrics')
+export async function fetchHealthDetail(): Promise<HealthDetailResponse> {
+  const response = await apiClient.get<HealthDetailResponse>('/api/v1/health', {
+    timeout: 10_000,
+  })
   return response.data
 }
 
-export async function fetchBenchmarks(): Promise<Record<string, unknown>> {
-  const response = await apiClient.get('/api/v1/benchmarks')
+export async function fetchMetrics(): Promise<MetricsSummary> {
+  const response = await apiClient.get<MetricsSummary>('/api/v1/metrics')
   return response.data
 }
 
-export async function fetchHistory(limit = 20): Promise<Record<string, unknown>> {
-  const response = await apiClient.get(`/api/v1/history?limit=${limit}`)
+export async function fetchBenchmarks(): Promise<BenchmarksResponse> {
+  const response = await apiClient.get<BenchmarksResponse>('/api/v1/benchmarks')
+  return response.data
+}
+
+export async function fetchHistory(limit = 20): Promise<HistoryResponse> {
+  const response = await apiClient.get<HistoryResponse>(
+    `/api/v1/history?limit=${limit}`,
+  )
+  return response.data
+}
+
+export async function fetchQueryDetail(
+  queryId: string,
+): Promise<Record<string, unknown>> {
+  const response = await apiClient.get<Record<string, unknown>>(
+    `/api/v1/history/${encodeURIComponent(queryId)}`,
+  )
+  return response.data
+}
+
+export async function fetchAlerts(): Promise<AlertsResponse> {
+  const response = await apiClient.get<AlertsResponse>('/api/v1/alerts')
   return response.data
 }
 
 export async function ingestDocument(
   content: string,
   title?: string,
-  format = 'txt'
+  format = 'txt',
 ): Promise<Record<string, unknown>> {
   const response = await apiClient.post('/api/v1/ingest', {
     content,
@@ -68,7 +90,6 @@ export async function ingestDocument(
   })
   return response.data
 }
-
 
 export function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {

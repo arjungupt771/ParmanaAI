@@ -1,222 +1,202 @@
-
 import { useMemo, useState } from 'react'
 import {
+  AlertTriangle,
   BookOpen,
   FileText,
   Info,
-  Search,
-  ChevronDown,
-  ChevronUp,
   ShieldCheck,
-  Database,
-  Link2,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
-import PageHeader from '../components/ui/PageHeader'
+import Badge from '../components/ui/Badge'
+import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
-import { useAnalysisContext } from '../context/AnalysisContext'
-
+import MetricCard from '../components/ui/MetricCard'
+import PageHeader from '../components/ui/PageHeader'
+import SearchInput from '../components/ui/SearchInput'
+import { useAnalysisContext } from '../context/useAnalysisContext'
+import { formatVerdictLabel, getVerdictTone } from '../utils/verdict'
 import type {
   ClaimRecord,
   EvidenceAssessment,
   EvidenceRecord,
 } from '../types/verification'
 
-function formatVerdict(value?: string): string {
-  if (!value) return 'Not assessed'
-
-  return value
-    .replaceAll('_', ' ')
-    .toLowerCase()
-    .replace(/\b\w/g, (character) => character.toUpperCase())
+function getClaimText(claim: ClaimRecord): string {
+  return (
+    claim.claim_text ||
+    claim.claim ||
+    claim.original_sentence ||
+    'Claim text unavailable'
+  )
 }
 
-function getVerdictClass(value?: string): string {
-  const verdict = value?.toUpperCase() ?? ''
-
-  if (verdict === 'SUPPORTED') return 'verdict-supported'
-
-  if (verdict === 'CONTRADICTED') return 'verdict-contradicted'
-
-  if (
-    verdict.includes('INSUFFICIENT') ||
-    verdict.includes('INCONCLUSIVE') ||
-    verdict.includes('CONTEXT_MISMATCH') ||
-    verdict.includes('CONFLICTING')
-  ) {
-    return 'verdict-caution'
-  }
-
-  return 'verdict-neutral'
-}
-
-function formatScore(value?: number | null): string {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? value.toFixed(3)
-    : 'Not available'
-}
-
-function getAssessmentForEvidence(
+function getClaimEvidenceMatches(
+  evidence: EvidenceRecord,
   claims: ClaimRecord[],
-  evidenceId: string,
-): Array<{
-  claim: ClaimRecord
-  assessment: EvidenceAssessment
-}> {
-  const results: Array<{
+) {
+  const matches: Array<{
     claim: ClaimRecord
+    claimIndex: number
     assessment: EvidenceAssessment
   }> = []
 
-  claims.forEach((claim) => {
+  claims.forEach((claim, claimIndex) => {
     claim.evidence_assessments?.forEach((assessment) => {
-      if (assessment.evidence_id === evidenceId) {
-        results.push({ claim, assessment })
+      if (assessment.evidence_id === evidence.evidence_id) {
+        matches.push({ claim, claimIndex, assessment })
       }
     })
   })
 
-  return results
+  return matches
 }
 
 function EvidenceCard({
   evidence,
   claims,
+  index,
 }: {
   evidence: EvidenceRecord
   claims: ClaimRecord[]
+  index: number
 }) {
-  const [expanded, setExpanded] = useState(false)
-
-  const assessments = useMemo(
-    () => getAssessmentForEvidence(claims, evidence.evidence_id),
-    [claims, evidence.evidence_id],
-  )
+  const matches = getClaimEvidenceMatches(evidence, claims)
+  const isUnverifiedExternal =
+    evidence.origin === 'external_context' ||
+    evidence.source_type === 'external_context_unverified'
 
   return (
-    <article className="trace-evidence-card">
-      <div className="trace-evidence-header">
-        <div className="trace-evidence-icon">
-          <FileText size={17} />
+    <article className="space-y-4 rounded-2xl border border-[#E9E7F1] bg-[#FFFFFF] p-5 shadow-[0_2px_12px_rgba(23,23,37,0.03)] transition-all hover:border-[#CEDBFF]">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EDF2FF] text-[#315BFA]">
+            <FileText size={18} />
+          </div>
+          <div>
+            <div className="font-mono text-xs font-bold text-[#171725]">
+              {evidence.evidence_id || `EVIDENCE-${index + 1}`}
+            </div>
+            <div className="text-xs font-medium text-[#707085]">
+              {evidence.source_type
+                ? formatVerdictLabel(evidence.source_type)
+                : 'Source type unavailable'}
+              {evidence.topic ? ` · ${evidence.topic}` : ''}
+            </div>
+          </div>
         </div>
 
-        <div className="trace-evidence-heading">
-          <span>{evidence.evidence_id}</span>
-          <h3>{evidence.source_type || 'Unknown source type'}</h3>
-        </div>
-
-        <span className="evidence-type-badge">
-          {evidence.match_type || 'Match unavailable'}
-        </span>
+        <Badge tone={isUnverifiedExternal ? 'warning' : 'info'}>
+          {isUnverifiedExternal ? 'Unverified External' : 'Knowledge Base'}
+        </Badge>
       </div>
 
-      <div className="trace-evidence-metadata">
-        <div>
-          <span>Document ID</span>
-          <strong>{evidence.document_id || 'Not available'}</strong>
-        </div>
+      <blockquote className="rounded-xl border-l-4 border-[#315BFA] bg-[#F7F7FC] p-4 text-xs leading-relaxed text-[#171725]">
+        {evidence.text || 'Evidence text unavailable.'}
+      </blockquote>
 
-        <div>
-          <span>Chunk ID</span>
-          <strong>{evidence.chunk_id || 'Not available'}</strong>
+      <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3 lg:grid-cols-6">
+        <div className="rounded-xl border border-[#E9E7F1] bg-[#F7F7FC] px-3 py-2">
+          <div className="text-[10px] font-semibold text-[#707085]">
+            Document ID
+          </div>
+          <div className="truncate font-mono text-[11px] font-bold text-[#171725]">
+            {evidence.document_id || 'Unavailable'}
+          </div>
         </div>
-
-        <div>
-          <span>Retrieval score</span>
-          <strong>{formatScore(evidence.retrieval_score)}</strong>
+        <div className="rounded-xl border border-[#E9E7F1] bg-[#F7F7FC] px-3 py-2">
+          <div className="text-[10px] font-semibold text-[#707085]">
+            Chunk ID
+          </div>
+          <div className="truncate font-mono text-[11px] font-bold text-[#171725]">
+            {evidence.chunk_id || 'Unavailable'}
+          </div>
         </div>
-
-        <div>
-          <span>Origin</span>
-          <strong>{evidence.origin || 'Not available'}</strong>
+        <div className="rounded-xl border border-[#E9E7F1] bg-[#F7F7FC] px-3 py-2">
+          <div className="text-[10px] font-semibold text-[#707085]">
+            Match Type
+          </div>
+          <div className="truncate text-[11px] font-bold text-[#171725]">
+            {evidence.match_type || 'Unknown'}
+          </div>
         </div>
-
-        <div>
-          <span>Topic</span>
-          <strong>{evidence.topic || 'Not available'}</strong>
+        <div className="rounded-xl border border-[#E9E7F1] bg-[#F7F7FC] px-3 py-2">
+          <div className="text-[10px] font-semibold text-[#707085]">Origin</div>
+          <div className="truncate text-[11px] font-bold text-[#171725]">
+            {evidence.origin || 'Unknown'}
+          </div>
         </div>
-
-        <div>
-          <span>Verification status</span>
-          <strong>{evidence.verification_status || 'Not available'}</strong>
+        <div className="rounded-xl border border-[#D3E0FF] bg-[#EDF2FF]/60 px-3 py-2">
+          <div className="text-[10px] font-semibold text-[#315BFA]">
+            Retrieval Score
+          </div>
+          <div className="font-mono text-[11px] font-bold text-[#171725] tabular-nums">
+            {typeof evidence.retrieval_score === 'number'
+              ? evidence.retrieval_score.toFixed(4)
+              : typeof evidence.score === 'number'
+                ? evidence.score.toFixed(4)
+                : 'N/A'}
+          </div>
+        </div>
+        <div className="rounded-xl border border-[#DFD8FF] bg-[#F0EDFF]/60 px-3 py-2">
+          <div className="text-[10px] font-semibold text-[#6845F5]">
+            Rerank Score
+          </div>
+          <div className="font-mono text-[11px] font-bold text-[#171725] tabular-nums">
+            {typeof evidence.rerank_score === 'number'
+              ? evidence.rerank_score.toFixed(4)
+              : 'N/A'}
+          </div>
         </div>
       </div>
 
-      <div className="trace-evidence-passage">
-        <div className="trace-passage-heading">
-          <span>RETRIEVED PASSAGE</span>
-          <span>{evidence.text.length} characters</span>
+      {/* Linked Claim Assessments */}
+      <div className="space-y-2.5 border-t border-[#E9E7F1] pt-3.5">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-[#707085]">
+          Claim-Level Assessments ({matches.length})
         </div>
 
-        <p className={expanded ? 'passage-expanded' : 'passage-collapsed'}>
-          {evidence.text}
-        </p>
-
-        <button
-          type="button"
-          className="trace-expand-button"
-          onClick={() => setExpanded((previous) => !previous)}
-          aria-expanded={expanded}
-        >
-          {expanded ? 'Show less' : 'Read full passage'}
-          {expanded ? (
-            <ChevronUp size={14} />
-          ) : (
-            <ChevronDown size={14} />
-          )}
-        </button>
-      </div>
-
-      <div className="trace-assessments">
-        <div className="trace-assessments-heading">
-          <Link2 size={15} />
-          <h4>Claim assessment relationships</h4>
-          <span>{assessments.length}</span>
-        </div>
-
-        {assessments.length > 0 ? (
-          <div className="trace-assessment-list">
-            {assessments.map(({ claim, assessment }, index) => (
+        {matches.length > 0 ? (
+          <div className="space-y-2">
+            {matches.map(({ claim, claimIndex, assessment }, idx) => (
               <div
-                className="trace-assessment-item"
-                key={`${claim.claim_id || 'claim'}-${index}`}
+                key={`${claim.claim_id || claimIndex}-${idx}`}
+                className="rounded-xl border border-[#E9E7F1] bg-[#F7F7FC] p-3 text-xs"
               >
-                <div className="trace-assessment-top">
-                  <strong>{claim.claim_id || `Claim ${index + 1}`}</strong>
-
-                  <span
-                    className={`verdict-badge ${getVerdictClass(
-                      assessment.nli_verdict,
-                    )}`}
-                  >
-                    {formatVerdict(assessment.nli_verdict)}
-                  </span>
-
-                  {assessment.is_primary_evidence && (
-                    <span className="trace-primary-label">
-                      Primary evidence
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] font-bold text-[#6845F5]">
+                      {claim.claim_id || `CLAIM-${claimIndex + 1}`}
                     </span>
-                  )}
+                    {assessment.is_primary_evidence && (
+                      <Badge tone="accent">Primary</Badge>
+                    )}
+                  </div>
+                  <Badge tone={getVerdictTone(assessment.nli_verdict)}>
+                    {formatVerdictLabel(assessment.nli_verdict)}
+                  </Badge>
                 </div>
 
-                <p>
-                  {claim.claim_text ||
-                    claim.claim ||
-                    'Claim text unavailable'}
+                <p className="mt-1.5 font-semibold text-[#171725]">
+                  {getClaimText(claim)}
                 </p>
 
                 {assessment.nli_scores && (
-                  <div className="trace-score-row">
+                  <div className="mt-2 flex flex-wrap gap-4 font-mono text-[11px] text-[#707085] tabular-nums">
                     <span>
-                      Entailment: {formatScore(assessment.nli_scores.entailment)}
+                      Entailment:{' '}
+                      <strong className="text-[#118C67]">
+                        {assessment.nli_scores.entailment.toFixed(3)}
+                      </strong>
                     </span>
                     <span>
-                      Contradiction: {formatScore(
-                        assessment.nli_scores.contradiction,
-                      )}
+                      Contradiction:{' '}
+                      <strong className="text-[#D93B37]">
+                        {assessment.nli_scores.contradiction.toFixed(3)}
+                      </strong>
                     </span>
                     <span>
-                      Neutral: {formatScore(assessment.nli_scores.neutral)}
+                      Neutral: {assessment.nli_scores.neutral.toFixed(3)}
                     </span>
                   </div>
                 )}
@@ -224,23 +204,26 @@ function EvidenceCard({
             ))}
           </div>
         ) : (
-          <p className="trace-no-assessment">
-            No claim-level assessment references this evidence record.
+          <p className="text-xs text-[#707085]">
+            This passage was retrieved for context but was not mapped as a
+            claim-level assessment.
           </p>
         )}
       </div>
 
-      <div className="trace-evidence-footer">
-        <ShieldCheck size={14} />
+      <div className="flex items-center gap-2 border-t border-[#E9E7F1] pt-3 text-[11px] text-[#707085]">
+        <ShieldCheck size={14} className="shrink-0 text-[#315BFA]" />
         <span>
-          Retrieved evidence is not automatically supporting evidence.
-          Assessments above are specific to their associated claims.
+          Retrieved evidence is assessed per claim and is not automatically
+          supporting.
         </span>
       </div>
 
-      <details className="trace-provenance-details">
-        <summary>Inspect raw provenance metadata</summary>
-        <pre>
+      <details className="rounded-xl border border-[#E9E7F1] bg-[#F7F7FC] px-3.5 py-2.5 text-xs">
+        <summary className="cursor-pointer text-[11px] font-bold text-[#707085] hover:text-[#171725]">
+          Inspect raw provenance metadata
+        </summary>
+        <pre className="mt-2 max-h-56 overflow-auto rounded-lg bg-[#171725] p-3 font-mono text-[11px] text-[#E9E7F1]">
           {JSON.stringify(evidence.provenance ?? {}, null, 2)}
         </pre>
       </details>
@@ -250,16 +233,25 @@ function EvidenceCard({
 
 function Evidence() {
   const { response, question } = useAnalysisContext()
+  const [searchTerm, setSearchTerm] = useState('')
 
-  const evidenceRecords = response?.evidence ?? []
-  const claims = response?.claims ?? []
-
-  const legacyClaims = claims.filter(
-    (claim) =>
-      Boolean(claim.citation) ||
-      Boolean(claim.source_type) ||
-      Boolean(claim.supporting_source),
+  const evidenceRecords = useMemo(
+    () => response?.evidence ?? [],
+    [response?.evidence],
   )
+  const claims = useMemo(() => response?.claims ?? [], [response?.claims])
+
+  const filteredEvidence = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase()
+    if (!q) return evidenceRecords
+    return evidenceRecords.filter(
+      (ev) =>
+        ev.text.toLowerCase().includes(q) ||
+        (ev.evidence_id ?? '').toLowerCase().includes(q) ||
+        (ev.document_id ?? '').toLowerCase().includes(q) ||
+        (ev.source_type ?? '').toLowerCase().includes(q),
+    )
+  }, [evidenceRecords, searchTerm])
 
   const evidenceSummary = useMemo(() => {
     return {
@@ -267,8 +259,7 @@ function Evidence() {
       mapped: evidenceRecords.filter((evidence) =>
         claims.some((claim) =>
           claim.evidence_assessments?.some(
-            (assessment) =>
-              assessment.evidence_id === evidence.evidence_id,
+            (assessment) => assessment.evidence_id === evidence.evidence_id,
           ),
         ),
       ).length,
@@ -276,8 +267,7 @@ function Evidence() {
         (evidence) =>
           !claims.some((claim) =>
             claim.evidence_assessments?.some(
-              (assessment) =>
-                assessment.evidence_id === evidence.evidence_id,
+              (assessment) => assessment.evidence_id === evidence.evidence_id,
             ),
           ),
       ).length,
@@ -285,167 +275,103 @@ function Evidence() {
   }, [evidenceRecords, claims])
 
   return (
-    <>
+    <div className="space-y-8">
       <PageHeader
         eyebrow="INTELLIGENCE / RETRIEVAL"
         title="Evidence Explorer"
-        description="Inspect retrieved passages, provenance metadata, and claim-level verification relationships."
+        description="Explore retrieved scientific literature, publication provenance, retrieval scores, and claim-level NLI mappings."
       />
 
       {!response ? (
-        <div className="content-panel">
-          <EmptyState
-            icon={BookOpen}
-            title="No analysis available"
-            description="Submit a research question in the Workspace first. Its evidence trace will appear here."
-          />
-        </div>
+        <EmptyState
+          icon={BookOpen}
+          title="No evidence trace available"
+          description="Submit a research question in the Overview workspace first to inspect retrieved passages and provenance."
+          action={
+            <Link to="/">
+              <Button variant="primary" size="md">
+                Go to Overview
+              </Button>
+            </Link>
+          }
+        />
       ) : (
         <>
-          <section className="evidence-query-panel">
-            <div className="evidence-query-icon">
-              <Search size={17} />
+          <div className="rounded-2xl border border-[#CEDBFF] bg-[#EDF2FF]/60 px-5 py-4">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#315BFA]">
+              Analyzed Query
             </div>
-
-            <div>
-              <span>ANALYZED QUERY</span>
-              <p>{question || 'Previous research query'}</p>
-            </div>
-          </section>
-
-          <div className="evidence-page-summary">
-            <div>
-              <span>Retrieved passages</span>
-              <strong>{evidenceSummary.total}</strong>
-            </div>
-
-            <div>
-              <span>Passages mapped to claims</span>
-              <strong>{evidenceSummary.mapped}</strong>
-            </div>
-
-            <div>
-              <span>Unmapped passages</span>
-              <strong>{evidenceSummary.unmapped}</strong>
-            </div>
+            <p className="font-display mt-1 text-base font-bold text-[#171725]">
+              {question || 'Previous research query'}
+            </p>
           </div>
 
-          {evidenceRecords.length > 0 ? (
-            <>
-              <div className="section-heading evidence-section-heading">
-                <div>
-                  <h2>Retrieved evidence passages</h2>
-                  <p>
-                    Complete passages supplied to the generation and
-                    verification pipeline.
-                  </p>
-                </div>
-              </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <MetricCard
+              label="Retrieved Passages"
+              value={String(evidenceSummary.total)}
+              description="Passages returned in provenance trace"
+              icon={BookOpen}
+              tone="cobalt"
+            />
+            <MetricCard
+              label="Mapped to Claims"
+              value={String(evidenceSummary.mapped)}
+              description="Passages linked to at least one claim"
+              icon={ShieldCheck}
+              tone="mint"
+            />
+            <MetricCard
+              label="Unmapped Context"
+              value={String(evidenceSummary.unmapped)}
+              description="Retrieved passages without claim mapping"
+              icon={Info}
+              tone="violet"
+            />
+          </div>
 
-              <div className="trace-evidence-list">
-                {evidenceRecords.map((evidence) => (
-                  <EvidenceCard
-                    key={evidence.evidence_id}
-                    evidence={evidence}
-                    claims={claims}
-                  />
-                ))}
-              </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="font-display text-lg font-extrabold text-[#171725]">
+              Retrieved Passages ({filteredEvidence.length})
+            </h2>
+            <SearchInput
+              value={searchTerm}
+              onChange={setSearchTerm}
+              placeholder="Search passages, document IDs, or sources..."
+              ariaLabel="Search evidence"
+              className="w-full sm:w-80"
+            />
+          </div>
 
-              <div className="evidence-limitation">
-                <Info size={17} />
-                <div>
-                  <strong>Interpretation and provenance</strong>
-                  <p>
-                    Retrieval scores describe the retriever's matching
-                    output. NLI assessments describe model comparisons
-                    between a passage and a specific claim. Neither
-                    establishes clinical truth. Source URLs, publication
-                    details, and external validation are not provided
-                    unless the backend explicitly supplies them.
-                  </p>
-                </div>
-              </div>
-            </>
-          ) : legacyClaims.length > 0 ? (
-            <>
-              <div className="section-heading evidence-section-heading">
-                <div>
-                  <h2>Legacy citation information</h2>
-                  <p>
-                    This response contains citation excerpts but does
-                    not include the new full evidence trace.
-                  </p>
-                </div>
-              </div>
-
-              <div className="evidence-record-list">
-                {legacyClaims.map((claim, index) => (
-                  <article
-                    className="evidence-record-card"
-                    key={claim.claim_id || index}
-                  >
-                    <div className="evidence-record-header">
-                      <div className="evidence-record-icon">
-                        <FileText size={17} />
-                      </div>
-
-                      <div className="evidence-record-title">
-                        <span>{claim.claim_id || `CLAIM ${index + 1}`}</span>
-                        <h3>
-                          {claim.source_type || 'Source type unavailable'}
-                        </h3>
-                      </div>
-
-                      <span className="evidence-type-badge">
-                        {claim.citation_match || 'Unspecified match'}
-                      </span>
-                    </div>
-
-                    <div className="evidence-claim">
-                      <span>ASSOCIATED CLAIM</span>
-                      <p>
-                        {claim.claim_text ||
-                          claim.claim ||
-                          'Claim text unavailable'}
-                      </p>
-                    </div>
-
-                    {claim.citation && (
-                      <blockquote className="evidence-quote">
-                        <span>CITATION EXCERPT</span>
-                        {claim.citation}
-                      </blockquote>
-                    )}
-                  </article>
-                ))}
-              </div>
-
-              <div className="evidence-limitation">
-                <Info size={17} />
-                <div>
-                  <strong>Full evidence trace unavailable</strong>
-                  <p>
-                    This response uses the older API format. Full
-                    retrieved passages and claim-to-evidence IDs will
-                    appear after the backend evidence-trace changes
-                    are applied.
-                  </p>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="content-panel">
-              <EmptyState
-                icon={Database}
-                title="No evidence records returned"
-                description="The current response contains neither full evidence records nor legacy citation information."
-              />
+          {filteredEvidence.length > 0 ? (
+            <div className="space-y-4">
+              {filteredEvidence.map((evidence, index) => (
+                <EvidenceCard
+                  key={evidence.evidence_id || index}
+                  evidence={evidence}
+                  claims={claims}
+                  index={index}
+                />
+              ))}
             </div>
+          ) : (
+            <EmptyState
+              icon={AlertTriangle}
+              title={
+                evidenceRecords.length === 0
+                  ? 'No retrieved evidence in response'
+                  : 'No evidence matches your search'
+              }
+              description={
+                evidenceRecords.length === 0
+                  ? 'The backend completed the query without returning retrieved evidence passages.'
+                  : 'Try clearing or broadening your search query.'
+              }
+            />
           )}
         </>
       )}
-    </>
+    </div>
   )
 }
 

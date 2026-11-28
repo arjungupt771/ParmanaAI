@@ -87,7 +87,7 @@ def ask_question(
 
     # Execute orchestrator pipeline
     result = orch.run(
-        user_query=req.query,
+        query=req.query,
         external_context=req.external_context,
     )
 
@@ -96,11 +96,12 @@ def ask_question(
     # Format claims
     claims_list: List[ClaimVerificationResult] = []
     for c in result.get("claims", []):
+        verdict = c.get("verdict") or "INCONCLUSIVE"
         claims_list.append(ClaimVerificationResult(
-            claim_id=c.get("claim_id", f"CLM-{uuid.uuid4().hex[:6]}"),
-            claim_text=c.get("claim_text", ""),
-            verdict=c.get("verdict", "INCONCLUSIVE"),
-            combined_verdict=c.get("combined_verdict", c.get("verdict", "INCONCLUSIVE")),
+            claim_id=c.get("claim_id") or f"CLM-{uuid.uuid4().hex[:6]}",
+            claim_text=c.get("claim_text") or c.get("claim") or "",
+            verdict=verdict,
+            combined_verdict=c.get("combined_verdict") or verdict,
             primary_evidence_id=c.get("primary_evidence_id"),
             evidence_assessments=c.get("evidence_assessments"),
             nli_verdict=c.get("nli_verdict"),
@@ -111,13 +112,14 @@ def ask_question(
     # Format evidence
     evidence_list: List[EvidenceItem] = []
     for ev in result.get("evidence", []):
+        score = ev.get("score") if ev.get("score") is not None else ev.get("retrieval_score")
         evidence_list.append(EvidenceItem(
-            evidence_id=ev.get("evidence_id", f"ev-{uuid.uuid4().hex[:6]}"),
-            text=ev.get("text", ""),
-            document_id=ev.get("document_id", "doc-unknown"),
-            chunk_id=ev.get("chunk_id", "chunk-unknown"),
-            source_type=ev.get("source_type", "unknown"),
-            score=ev.get("score"),
+            evidence_id=ev.get("evidence_id") or f"ev-{uuid.uuid4().hex[:6]}",
+            text=ev.get("text") or "",
+            document_id=ev.get("document_id") or "doc-unknown",
+            chunk_id=ev.get("chunk_id") or "chunk-unknown",
+            source_type=ev.get("source_type") or "unknown",
+            score=score,
             match_type=ev.get("match_type"),
             provenance=ev.get("provenance"),
         ))
@@ -194,11 +196,19 @@ def ingest_document(
 
     try:
         registered = kb_mgr.register_document(doc)
+        if not registered.get("success", False):
+            return IngestionResponse(
+                status=str(registered.get("status", "failed")).upper(),
+                document_id=registered.get("duplicate_of") or registered.get("document_id", doc_id),
+                chunks_indexed=0,
+                message=registered.get("message") or registered.get("error") or "Document was not indexed.",
+            )
+        chunks_created = registered.get("chunks_created", 0)
         return IngestionResponse(
             status="SUCCESS",
             document_id=registered["document_id"],
-            chunks_indexed=registered["chunks_created"],
-            message=f"Successfully ingested and indexed {registered['chunks_created']} chunks.",
+            chunks_indexed=chunks_created,
+            message=f"Successfully ingested and indexed {chunks_created} chunks.",
         )
     except Exception as e:
         logger.error(f"Ingestion failed: {e}")

@@ -1,23 +1,7 @@
+import { useState, type ReactNode } from 'react'
 
-import {
-  createContext,
-  useContext,
-  useState,
-  type ReactNode,
-} from 'react'
-
+import { AnalysisContext } from './useAnalysisContext'
 import type { QueryResponse } from '../types/verification'
-
-interface AnalysisContextValue {
-  response: QueryResponse | null
-  question: string | null
-  setAnalysis: (question: string, response: QueryResponse) => void
-  clearAnalysis: () => void
-}
-
-const AnalysisContext = createContext<AnalysisContextValue | undefined>(
-  undefined,
-)
 
 export function AnalysisProvider({
   children,
@@ -52,16 +36,4 @@ export function AnalysisProvider({
       {children}
     </AnalysisContext.Provider>
   )
-}
-
-export function useAnalysisContext() {
-  const context = useContext(AnalysisContext)
-
-  if (!context) {
-    throw new Error(
-      'useAnalysisContext must be used inside AnalysisProvider.',
-    )
-  }
-
-  return context
 }

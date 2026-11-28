@@ -159,3 +159,65 @@ def test_api_v1_benchmarks():
     benchmarks = get_benchmarks()
     assert isinstance(benchmarks, dict)
     assert "total_experiments" in benchmarks or "message" in benchmarks
+
+
+def test_api_v1_ask_matches_orchestrator_signature_and_handles_null_fields(repo):
+    from backend.orchestrator.orchestrator import Orchestrator
+
+    class SignatureCheckingOrchestrator:
+        def run(self, query, external_context=None):
+            return {
+                "answer": "Aspirin reduces cardiovascular events.",
+                "mode": "FACTUAL",
+                "hallucination_score": 0.0,
+                "claims": [
+                    {
+                        "claim": "Aspirin reduces cardiovascular events.",
+                        "verdict": "SUPPORTED",
+                    }
+                ],
+                "evidence": [
+                    {
+                        "evidence_id": "ev-null-doc",
+                        "document_id": None,
+                        "chunk_id": None,
+                        "source_type": None,
+                        "retrieval_score": 0.88,
+                        "text": "Aspirin lowers risk of myocardial infarction.",
+                    }
+                ],
+            }
+
+    # Ensure Orchestrator.run accepts (query=..., external_context=...)
+    import inspect
+    sig = inspect.signature(Orchestrator.run)
+    assert list(sig.parameters.keys()) == ["self", "query", "external_context"]
+
+    req = QueryRequest(query="Does aspirin reduce cardiovascular events?")
+    resp = ask_question(req=req, repo=repo, orch=SignatureCheckingOrchestrator())
+
+    assert resp.claims[0].claim_text == "Aspirin reduces cardiovascular events."
+    assert resp.evidence[0].document_id == "doc-unknown"
+    assert resp.evidence[0].chunk_id == "chunk-unknown"
+    assert resp.evidence[0].source_type == "unknown"
+    assert resp.evidence[0].score == 0.88
+
+
+def test_api_v1_ingest_duplicate_returns_clean_response():
+    kb_mgr = KnowledgeBaseManager()
+    req = IngestionRequest(
+        content="Unique guideline text for duplicate ingestion check.",
+        format="txt",
+        document_title="Guideline 1",
+    )
+    first = ingest_document(req=req, kb_mgr=kb_mgr)
+    assert first.status == "SUCCESS"
+
+    second = ingest_document(req=req, kb_mgr=kb_mgr)
+    assert second.status == "DUPLICATE_REJECTED"
+    assert second.chunks_indexed == 0
+
+
+def test_api_v1_health_vector_store_healthy():
+    health = get_health()
+    assert health.components["vector_store"] == "healthy"

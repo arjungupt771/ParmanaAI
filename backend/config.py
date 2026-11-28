@@ -38,7 +38,7 @@ class Settings(BaseSettings):
 
     # Retrieval & Search
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
-    VECTOR_STORE_PATH: str = "data/vector_store"
+    VECTOR_STORE_PATH: str = "backend/data/vector_store"
     RETRIEVAL_TOP_K: int = 5
     SIMILARITY_THRESHOLD: float = 0.35
     DENSE_WEIGHT: float = 1.0
