@@ -35,7 +35,6 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 # Copy application source
 COPY backend/ ./backend/
-COPY data/ ./data/
 
 # Copy compiled frontend assets into backend static serving directory
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
